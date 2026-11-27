@@ -1,0 +1,9 @@
+{
+  "name": "ChitraFlow AI",
+  "short_name": "ChitraFlow",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#0c0f18",
+  "theme_color": "#10131d",
+  "description": "AI Video Studio"
+}

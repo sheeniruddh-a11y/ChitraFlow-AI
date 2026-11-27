@@ -1,0 +1,4 @@
+{
+  "_comment": "PLACEHOLDER ONLY. Replace with a valid ComfyUI API workflow exported using Save (API Format). Map the positive prompt node to __PROMPT__. Configure image upload/input separately for image-to-video. Do not enable COMFYUI_ENABLED until tested.",
+  "example_prompt": "__PROMPT__"
+}

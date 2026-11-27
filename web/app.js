@@ -1,44 +1,11 @@
-const API_BASE = ""; // उदाहरण: https://your-api.example.com
-let mode = "text", selectedImage = null;
-const $ = id => document.getElementById(id);
-document.querySelectorAll(".tab").forEach(btn => btn.addEventListener("click", () => {
-  mode = btn.dataset.mode;
-  document.querySelectorAll(".tab").forEach(b => b.classList.toggle("selected", b===btn));
-  $("uploadBox").style.display = mode === "image" ? "flex" : "none";
-}));
-$("chooseImage").onclick = () => $("imageInput").click();
-$("imageInput").onchange = e => {
-  const file = e.target.files[0]; if(!file) return;
-  selectedImage = file; $("imagePreview").src = URL.createObjectURL(file);
-  $("previewWrap").hidden = false; $("uploadBox").style.display = "none";
-};
-$("removeImage").onclick = () => { selectedImage=null; $("imageInput").value=""; $("previewWrap").hidden=true; $("uploadBox").style.display=mode==="image"?"flex":"none"; };
-function notify(msg){ $("notice").textContent=msg; }
-$("savePrompt").onclick = () => {
-  const p=$("prompt").value.trim(); if(!p) return notify("पहले प्रॉम्प्ट लिखें।");
-  const list=JSON.parse(localStorage.getItem("chitraflow_prompts")||"[]"); list.unshift(p);
-  localStorage.setItem("chitraflow_prompts",JSON.stringify(list.slice(0,30))); renderPrompts(); notify("प्रॉम्प्ट इस ब्राउज़र में सेव हो गया।");
-};
-function renderPrompts(){
- const list=JSON.parse(localStorage.getItem("chitraflow_prompts")||"[]");
- $("savedPrompts").innerHTML=list.length?list.map((p,i)=>`<button class="saved-item" data-i="${i}">${escapeHtml(p.slice(0,150))}</button>`).join(""):'<p class="muted">अभी कोई प्रॉम्प्ट सेव नहीं है।</p>';
- document.querySelectorAll(".saved-item").forEach(b=>b.onclick=()=>{$("prompt").value=list[+b.dataset.i];window.location.hash="create";});
-}
-function escapeHtml(s){return s.replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
-$("generate").onclick = async () => {
- const prompt=$("prompt").value.trim(), model=$("model").value;
- if(!prompt) return notify("कृपया पहले प्रॉम्प्ट लिखें।");
- if(model!=="comfyui"){ const urls={veo:"https://labs.google/fx/tools/flow",kling:"https://klingai.com/",pixverse:"https://pixverse.ai/",hailuo:"https://hailuoai.video/",huggingface:"https://huggingface.co/spaces"}; notify("इस सेवा का आधिकारिक जनरेटर नए टैब में खोलें। उसकी मुफ्त सीमा और लॉगिन शर्तें लागू होंगी।"); window.open(urls[model],"_blank","noopener"); return; }
- if(!API_BASE){notify("अपना GPU इंजन चलाने के लिए पहले backend सेट करें। निर्देश README-HI.md में हैं। यह UI अभी अकेले वीडियो render नहीं करता।");return;}
- const fd=new FormData(); fd.append("prompt",prompt); fd.append("duration",$("duration").value); fd.append("ratio",$("ratio").value);
- if(selectedImage) fd.append("image",selectedImage);
- try{const r=await fetch(`${API_BASE}/api/generate`,{method:"POST",body:fd});const data=await r.json();notify(data.message||JSON.stringify(data));}
- catch(e){notify("Backend से संपर्क नहीं हो पाया। API URL और सर्वर की स्थिति जाँचें।");}
-};
-$("videoInput").onchange=e=>{
- const files=[...e.target.files]; if(!files.length)return;
- $("videoGallery").innerHTML="";
- files.forEach(f=>{const v=document.createElement("video");v.controls=true;v.src=URL.createObjectURL(f);$("videoGallery").appendChild(v);});
-};
-renderPrompts();
-if("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("./sw.js").catch(()=>{});
+const $=id=>document.getElementById(id);let mode="text",imageFile=null,poll=null;const saved=localStorage.getItem("chitraflow_api_url")||"";$("apiUrl")&&($("apiUrl").value=saved);
+const base=()=>($("apiUrl")?.value||"").trim().replace(/\/$/,"");function msg(s){$("notice").textContent=s}function engine(ok){$("engineStatus").textContent=ok?"● ENGINE ONLINE":"● ENGINE OFFLINE"}
+function clearImage(){if(imageFile)URL.revokeObjectURL($("imagePreview").src);imageFile=null;$("imageInput").value="";$("previewWrap").hidden=true;$("uploadBox").style.display=mode==="image"?"flex":"none"}
+document.querySelectorAll(".tab").forEach(b=>b.onclick=()=>{mode=b.dataset.mode;document.querySelectorAll(".tab").forEach(x=>x.classList.toggle("selected",x===b));$("uploadBox").style.display=mode==="image"?"flex":"none";if(mode==="text")clearImage()});
+$("chooseImage").onclick=()=>$("imageInput").click();$("imageInput").onchange=e=>{const f=e.target.files[0];if(!f)return;if(f.size>12*1024*1024){msg("इमेज 12 MB से छोटी रखें।");return}imageFile=f;$("imagePreview").src=URL.createObjectURL(f);$("previewWrap").hidden=false;$("uploadBox").style.display="none"};$("removeImage").onclick=clearImage;
+$("testConnection").onclick=async()=>{if(!base())return msg("Backend API URL डालें।");try{const r=await fetch(base()+"/api/health");if(!r.ok)throw Error("HTTP "+r.status);const d=await r.json();localStorage.setItem("chitraflow_api_url",base());engine(d.comfyui_reachable&&d.engine_enabled);msg("API reachable. GPU: "+(d.comfyui_reachable?"Online":"Offline")+". Workflow: "+(d.workflow_exists?"मौजूद":"नहीं मिला"))}catch(e){engine(false);msg("कनेक्शन विफल: "+e.message)}};$("clearConnection").onclick=()=>{localStorage.removeItem("chitraflow_api_url");$("apiUrl").value="";engine(false);msg("Backend URL हटा दिया।")};
+function esc(s){return s.replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}function render(){const a=JSON.parse(localStorage.getItem("chitraflow_prompts")||"[]");$("savedPrompts").innerHTML=a.length?a.map((p,i)=>'<button class="saved-item" data-i="'+i+'">'+esc(p.slice(0,140))+'</button>').join(""):'<p class="muted">अभी कोई प्रॉम्प्ट सेव नहीं है।</p>';document.querySelectorAll(".saved-item").forEach(b=>b.onclick=()=>{$("prompt").value=a[+b.dataset.i];location.hash="create"})}
+$("savePrompt").onclick=()=>{const p=$("prompt").value.trim();if(!p)return msg("पहले प्रॉम्प्ट लिखें।");const a=JSON.parse(localStorage.getItem("chitraflow_prompts")||"[]");a.unshift(p);localStorage.setItem("chitraflow_prompts",JSON.stringify(a.slice(0,30)));render();msg("Prompt सेव हो गया।")};
+function show(s,m,p){$("jobPanel").hidden=false;$("jobState").textContent=s;$("jobMessage").textContent=m;$("progressBar").style.width=(p||0)+"%"}async function checkJob(id){clearTimeout(poll);try{const r=await fetch(base()+"/api/jobs/"+encodeURIComponent(id));const d=await r.json();if(!r.ok)throw Error(d.detail||"Status error");show(d.status,d.message,d.progress);if(d.status==="completed"){$("resultVideo").innerHTML=d.video_url?'<video controls playsinline src="'+base()+d.video_url+'"></video>':"";msg("वीडियो तैयार है।");return}if(d.status==="failed"){msg(d.message);return}poll=setTimeout(()=>checkJob(id),3000)}catch(e){msg("Job status error: "+e.message)}}
+$("generate").onclick=async()=>{const p=$("prompt").value.trim();if(!p)return msg("पहले प्रॉम्प्ट लिखें।");if(!base())return msg("पहले इंजन कनेक्शन में Backend URL सेट करें।");if(mode==="image"&&!imageFile)return msg("Image-to-Video के लिए इमेज चुनें।");const fd=new FormData();fd.append("prompt",p);fd.append("duration",$("duration").value);fd.append("ratio",$("ratio").value);fd.append("mode",mode);if(imageFile)fd.append("image",imageFile);$("generate").disabled=true;show("submitting","अनुरोध भेजा जा रहा है…",5);try{const r=await fetch(base()+"/api/generate",{method:"POST",body:fd});const d=await r.json();if(!r.ok)throw Error(d.detail||"Generation failed");show("queued","GPU queue में जोड़ा गया।",10);checkJob(d.job_id)}catch(e){msg("जनरेशन शुरू नहीं हुआ: "+e.message)}finally{$("generate").disabled=false}};
+$("videoInput").onchange=e=>{const fs=[...e.target.files];$("videoGallery").innerHTML="";fs.forEach(f=>{const v=document.createElement("video");v.controls=true;v.src=URL.createObjectURL(f);$("videoGallery").appendChild(v)})};render();if(saved&&$("testConnection"))$("testConnection").click();if("serviceWorker"in navigator&&location.protocol.startsWith("http"))navigator.serviceWorker.register("./sw.js").catch(()=>{});
